@@ -1,0 +1,29 @@
+[
+  {
+    "id": "AG-1001",
+    "name": "Riya Kulkarni",
+    "password": "agent123",
+    "mpin": "1234",
+    "role": "field_agent",
+    "branch": "Pune",
+    "pincode": "411001"
+  },
+  {
+    "id": "AG-1002",
+    "name": "Amit Deshpande",
+    "password": "agent123",
+    "mpin": "2580",
+    "role": "field_agent",
+    "branch": "Mumbai",
+    "pincode": "400001"
+  },
+  {
+    "id": "AG-2001",
+    "name": "Sneha Iyer",
+    "password": "manager123",
+    "mpin": "4321",
+    "role": "manager",
+    "branch": "Pune",
+    "pincode": "411001"
+  }
+]

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "b2a-agents",
+    "name": "B2A Agents",
     "slug": "b2a-agents",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,6 +10,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.b2a.agents",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -19,6 +20,16 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-sqlite",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow B2A Agents to capture GPS coordinates during field visit check-ins."
+        }
+      ],
+      "expo-font"
+    ]
   }
 }

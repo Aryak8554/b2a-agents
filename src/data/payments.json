@@ -1,0 +1,12 @@
+[
+  { "id": "PAY-001", "customerId": "B2A-1001", "date": "2026-09-05", "description": "Monthly EMI", "amount": 4450, "status": "Paid", "mode": "UPI", "ref": "DEMO-SEP-001" },
+  { "id": "PAY-002", "customerId": "B2A-1001", "date": "2026-10-05", "description": "Monthly EMI", "amount": 4450, "status": "Paid", "mode": "UPI", "ref": "DEMO-OCT-001" },
+  { "id": "PAY-003", "customerId": "B2A-1001", "date": "2026-11-05", "description": "Monthly EMI", "amount": 4450, "status": "Paid", "mode": "Bank transfer", "ref": "DEMO-NOV-001" },
+  { "id": "PAY-004", "customerId": "B2A-1001", "date": "2026-12-05", "description": "Next EMI due", "amount": 4450, "status": "Upcoming", "mode": "", "ref": "" },
+  { "id": "PAY-005", "customerId": "B2A-1004", "date": "2026-06-05", "description": "Monthly EMI", "amount": 3800, "status": "Paid", "mode": "Cash", "ref": "DEMO-JUN-004" },
+  { "id": "PAY-006", "customerId": "B2A-1004", "date": "2026-07-05", "description": "Monthly EMI", "amount": 3800, "status": "Missed", "mode": "", "ref": "" },
+  { "id": "PAY-007", "customerId": "B2A-1004", "date": "2026-08-05", "description": "Monthly EMI", "amount": 3800, "status": "Missed", "mode": "", "ref": "" },
+  { "id": "PAY-008", "customerId": "B2A-1004", "date": "2026-09-05", "description": "Monthly EMI", "amount": 3800, "status": "Missed", "mode": "", "ref": "" },
+  { "id": "PAY-009", "customerId": "B2A-1008", "date": "2026-05-01", "description": "Monthly EMI", "amount": 9800, "status": "Paid", "mode": "UPI", "ref": "DEMO-MAY-008" },
+  { "id": "PAY-010", "customerId": "B2A-1008", "date": "2026-06-01", "description": "Monthly EMI", "amount": 9800, "status": "Missed", "mode": "", "ref": "" }
+]
