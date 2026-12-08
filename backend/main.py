@@ -65,6 +65,9 @@ def row_to_case(row) -> dict:
         "level": d["level"],
         "reasons": json.loads(d["reasons_json"] or "[]"),
         "channel": d["channel"],
+        "completedAt": d.get("completed_at"),
+        "certificateId": d.get("certificate_id"),
+        "certificateIssuedAt": d.get("certificate_issued_at"),
         "updatedAt": d["updated_at"],
         "daysUntilDue": days_until_due(d["next_due"]),
     }
@@ -126,6 +129,14 @@ class CaseIn(BaseModel):
     missedEmi: int = Field(ge=0, default=0)
     brokenPromises: int = Field(ge=0, default=0)
     agentId: Optional[str] = None
+    completedAt: Optional[str] = None
+    certificateId: Optional[str] = None
+    certificateIssuedAt: Optional[str] = None
+
+
+class CertificateIn(BaseModel):
+    certificateId: Optional[str] = None
+    issuedAt: Optional[str] = None
 
 
 class VisitIn(BaseModel):
@@ -231,6 +242,9 @@ def create_case(payload: CaseIn, user: dict = Depends(get_current_user)):
         score, level, reasons = risk_score(payload.dpd, payload.missedEmi, payload.brokenPromises, payload.status)
         channel = recommend_channel(score, payload.status)
         ts = now_iso()
+        completed_at = (payload.completedAt or ts) if is_completed else None
+        cert_id = payload.certificateId if is_completed else None
+        cert_issued_at = payload.certificateIssuedAt if is_completed else None
 
         dup = conn.execute(
             "SELECT id FROM cases WHERE id = ? OR loan_account = ?",
@@ -246,9 +260,9 @@ def create_case(payload: CaseIn, user: dict = Depends(get_current_user)):
                 loan_account, loan_type, sanctioned, interest_rate,
                 emi, outstanding, next_due, status, dpd, missed_emi,
                 broken_promises, agent_id, score, level, reasons_json,
-                channel, updated_at
+                channel, completed_at, certificate_id, certificate_issued_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 case_id,
@@ -274,6 +288,9 @@ def create_case(payload: CaseIn, user: dict = Depends(get_current_user)):
                 level,
                 json.dumps(reasons),
                 channel,
+                completed_at,
+                cert_id,
+                cert_issued_at,
                 ts,
             ),
         )
@@ -303,6 +320,11 @@ def update_case(case_id: str, payload: CaseIn, user: dict = Depends(get_current_
         score, level, reasons = risk_score(payload.dpd, payload.missedEmi, payload.brokenPromises, payload.status)
         channel = recommend_channel(score, payload.status)
         ts = now_iso()
+        completed_at = (payload.completedAt or existing["completed_at"] or ts) if is_completed else None
+        cert_id = (payload.certificateId or existing["certificate_id"]) if is_completed else None
+        cert_issued_at = (
+            (payload.certificateIssuedAt or existing["certificate_issued_at"]) if is_completed else None
+        )
 
         conn.execute(
             """
@@ -311,7 +333,8 @@ def update_case(case_id: str, payload: CaseIn, user: dict = Depends(get_current_
                 loan_account = ?, loan_type = ?, sanctioned = ?, interest_rate = ?,
                 emi = ?, outstanding = ?, next_due = ?, status = ?, dpd = ?,
                 missed_emi = ?, broken_promises = ?, agent_id = ?, score = ?,
-                level = ?, reasons_json = ?, channel = ?, updated_at = ?
+                level = ?, reasons_json = ?, channel = ?, completed_at = ?,
+                certificate_id = ?, certificate_issued_at = ?, updated_at = ?
             WHERE id = ?
             """,
             (
@@ -337,6 +360,9 @@ def update_case(case_id: str, payload: CaseIn, user: dict = Depends(get_current_
                 level,
                 json.dumps(reasons),
                 channel,
+                completed_at,
+                cert_id,
+                cert_issued_at,
                 ts,
                 case_id,
             ),
@@ -479,11 +505,49 @@ def add_payment(case_id: str, payload: PaymentIn, user: dict = Depends(get_curre
             (pay_id, case_id, payload.date, payload.description, payload.amount, payload.mode, payload.ref, ts),
         )
         conn.execute(
-            "UPDATE cases SET outstanding = ?, status = ?, updated_at = ? WHERE id = ?",
-            (new_outstanding, new_status, ts, case_id),
+            "UPDATE cases SET outstanding = ?, status = ?, completed_at = COALESCE(completed_at, ?), updated_at = ? WHERE id = ?",
+            (new_outstanding, new_status, ts if new_status == "Completed" else None, ts, case_id),
         )
         conn.commit()
         return {"id": pay_id, "outstanding": new_outstanding, "status": new_status}
+    finally:
+        conn.close()
+
+
+@app.post("/cases/{case_id}/certificate")
+def issue_certificate(
+    case_id: str,
+    payload: CertificateIn = CertificateIn(),
+    user: dict = Depends(get_current_user),
+):
+    conn = get_conn()
+    try:
+        existing = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Case not found")
+        if existing["status"] not in ("Completed", "Closed"):
+            raise HTTPException(status_code=400, detail="Loan case must be Completed first")
+
+        ts = now_iso()
+        cert_id = payload.certificateId or existing["certificate_id"] or f"CERT-{case_id}-{datetime.now(timezone.utc).year}"
+        issued_at = payload.issuedAt or existing["certificate_issued_at"] or ts
+        completed_at = existing["completed_at"] or issued_at
+
+        conn.execute(
+            """
+            UPDATE cases
+            SET completed_at = ?, certificate_id = ?, certificate_issued_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (completed_at, cert_id, issued_at, ts, case_id),
+        )
+        conn.commit()
+        return {
+            "caseId": case_id,
+            "certificateId": cert_id,
+            "issuedAt": issued_at,
+            "completedAt": completed_at,
+        }
     finally:
         conn.close()
 

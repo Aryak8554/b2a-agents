@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from db import get_conn, hash_secret, init_db
-from scoring import recommend_channel, risk_scorenpm
+from scoring import recommend_channel, risk_score
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "src" / "data"
@@ -31,8 +31,15 @@ def migrate(force_if_empty: bool = False):
         for a in agents:
             conn.execute(
                 """
-                INSERT OR REPLACE INTO users (id, name, password_hash, mpin_hash, role, branch, pincode)
+                INSERT INTO users (id, name, password_hash, mpin_hash, role, branch, pincode)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    password_hash = EXCLUDED.password_hash,
+                    mpin_hash = EXCLUDED.mpin_hash,
+                    role = EXCLUDED.role,
+                    branch = EXCLUDED.branch,
+                    pincode = EXCLUDED.pincode
                 """,
                 (
                     a["id"],
@@ -51,7 +58,7 @@ def migrate(force_if_empty: bool = False):
             channel = recommend_channel(score, c["status"])
             conn.execute(
                 """
-                INSERT OR IGNORE INTO cases (
+                INSERT INTO cases (
                     id, name, phone, address, pincode, city, state,
                     loan_account, loan_type, sanctioned, interest_rate,
                     emi, outstanding, next_due, status, dpd, missed_emi,
@@ -59,6 +66,7 @@ def migrate(force_if_empty: bool = False):
                     channel, updated_at
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO NOTHING
                 """,
                 (
                     c["id"],
@@ -91,8 +99,9 @@ def migrate(force_if_empty: bool = False):
         for p in payments:
             conn.execute(
                 """
-                INSERT OR IGNORE INTO payments (id, case_id, date, description, amount, status, mode, ref, created_at)
+                INSERT INTO payments (id, case_id, date, description, amount, status, mode, ref, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO NOTHING
                 """,
                 (
                     p["id"],

@@ -19,6 +19,7 @@ import {
   apiAddVisit,
   apiCreateCase,
   apiFetchCases,
+  apiIssueCertificate,
   apiSendWhatsApp,
   apiUpdateCase,
   checkHealth,
@@ -315,6 +316,12 @@ export function DataProvider({ children }) {
     const issuedAt = new Date().toISOString();
     const certificateId = generateCertificateId(existing);
     await markLocalCertificateIssued(caseId, certificateId, issuedAt);
+    await queueOrSync(
+      'issue_certificate',
+      caseId,
+      { certificateId, issuedAt },
+      () => apiIssueCertificate(apiUrl, session, caseId, { certificateId, issuedAt })
+    );
     await refreshFromLocal();
     return { certificateId, issuedAt };
   };
@@ -331,6 +338,8 @@ export function DataProvider({ children }) {
       else if (op.opType === 'add_visit') await apiAddVisit(apiUrl, session, op.caseId, op.payload);
       else if (op.opType === 'add_promise') await apiAddPromise(apiUrl, session, op.caseId, op.payload);
       else if (op.opType === 'whatsapp_send') await apiSendWhatsApp(apiUrl, session, op.payload);
+      else if (op.opType === 'issue_certificate')
+        await apiIssueCertificate(apiUrl, session, op.caseId, op.payload);
       await removePendingOp(op.id);
     }
 

@@ -99,3 +99,11 @@ export function apiSendWhatsApp(baseUrl, session, payload) {
     body: payload,
   });
 }
+
+export function apiIssueCertificate(baseUrl, session, caseId, payload) {
+  return requestJson(baseUrl, `/cases/${caseId}/certificate`, {
+    method: 'POST',
+    headers: authHeaders(session),
+    body: payload,
+  });
+}

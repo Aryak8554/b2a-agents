@@ -29,7 +29,8 @@
           "locationWhenInUsePermission": "Allow D2A to capture GPS coordinates during field visit check-ins."
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-sharing"
     ]
   }
 }

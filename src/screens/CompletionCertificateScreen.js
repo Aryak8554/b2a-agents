@@ -1,7 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import { useMemo, useState } from 'react';
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -14,6 +17,7 @@ import Badge from '../components/Badge';
 import { APP_CONFIG } from '../config/appConfig';
 import { useData } from '../context/DataContext';
 import {
+  buildCompletionCertificateHtml,
   buildCompletionCertificateText,
   calculateCertificateDueInterest,
   generateCertificateId,
@@ -30,6 +34,8 @@ export default function CompletionCertificateScreen({ route, navigation }) {
   const [daysInput, setDaysInput] = useState(String(autoDaysDue));
   const [rateInput, setRateInput] = useState(customer ? String(customer.interestRate ?? 0) : '0');
   const [issuing, setIssuing] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [lastPdfUri, setLastPdfUri] = useState('');
 
   const parsedDays = Math.max(0, Number(daysInput || 0) || 0);
   const parsedRate = Math.max(0, Number(rateInput || 0) || 0);
@@ -73,6 +79,23 @@ export default function CompletionCertificateScreen({ route, navigation }) {
     ? customer.certificateIssuedAt.slice(0, 10)
     : 'Pending Issuance';
 
+  const ensureIssuedMetadata = async () => {
+    if (isIssued) {
+      return {
+        certificateId: certId,
+        issuedAt: customer.certificateIssuedAt,
+        daysDue: parsedDays,
+      };
+    }
+    const res = await issueCompletionCertificate(customer.id);
+    setDaysInput('0');
+    return {
+      certificateId: res.certificateId,
+      issuedAt: res.issuedAt,
+      daysDue: 0,
+    };
+  };
+
   const handleIssue = async () => {
     setIssuing(true);
     try {
@@ -89,21 +112,64 @@ export default function CompletionCertificateScreen({ route, navigation }) {
     }
   };
 
+  const handleGenerateAndSharePdf = async () => {
+    setExportingPdf(true);
+    try {
+      const meta = await ensureIssuedMetadata();
+      const html = buildCompletionCertificateHtml(customer, {
+        daysDue: meta.daysDue,
+        annualRate: parsedRate,
+        certificateId: meta.certificateId,
+        issuedAt: meta.issuedAt,
+      });
+
+      if (Platform.OS === 'web') {
+        await Print.printAsync({ html });
+        return;
+      }
+
+      const { uri } = await Print.printToFileAsync({ html });
+      setLastPdfUri(uri);
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'application/pdf',
+          UTI: '.pdf',
+          dialogTitle: `Loan Completion Certificate (${meta.certificateId})`,
+        });
+      } else {
+        Alert.alert('PDF Created', `Saved PDF certificate to:\n${uri}`);
+      }
+    } catch (e) {
+      Alert.alert('PDF Error', e.message || 'Unable to generate PDF certificate.');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const handlePrintPdf = async () => {
+    try {
+      const meta = await ensureIssuedMetadata();
+      const html = buildCompletionCertificateHtml(customer, {
+        daysDue: meta.daysDue,
+        annualRate: parsedRate,
+        certificateId: meta.certificateId,
+        issuedAt: meta.issuedAt,
+      });
+      await Print.printAsync({ html });
+    } catch (e) {
+      Alert.alert('Print Error', e.message || 'Unable to print PDF certificate.');
+    }
+  };
+
   const handleSendWhatsApp = async () => {
     try {
-      let activeId = certId;
-      let activeIssuedAt = customer.certificateIssuedAt;
-      if (!isIssued) {
-        const res = await issueCompletionCertificate(customer.id);
-        activeId = res.certificateId;
-        activeIssuedAt = res.issuedAt;
-        setDaysInput('0');
-      }
+      const meta = await ensureIssuedMetadata();
       const msg = buildCompletionCertificateText(customer, {
-        daysDue: isIssued ? parsedDays : 0,
+        daysDue: meta.daysDue,
         annualRate: parsedRate,
-        certificateId: activeId,
-        issuedAt: activeIssuedAt,
+        certificateId: meta.certificateId,
+        issuedAt: meta.issuedAt,
       });
       const res = await sendWhatsAppAlert(customer, msg, 'deep_link', 'completion_certificate');
       Alert.alert('WhatsApp Certificate', res.status);
@@ -112,7 +178,7 @@ export default function CompletionCertificateScreen({ route, navigation }) {
     }
   };
 
-  const handleShare = async () => {
+  const handleShareText = async () => {
     const msg = buildCompletionCertificateText(customer, {
       daysDue: parsedDays,
       annualRate: parsedRate,
@@ -253,23 +319,46 @@ export default function CompletionCertificateScreen({ route, navigation }) {
       </View>
 
       <Pressable
-        style={[styles.issueBtn, isIssued && styles.reissueBtn]}
-        onPress={handleIssue}
-        disabled={issuing}
+        style={styles.pdfBtn}
+        onPress={handleGenerateAndSharePdf}
+        disabled={exportingPdf}
       >
-        <Ionicons
-          name={isIssued ? 'checkmark-done-circle' : 'document-text-outline'}
-          size={19}
-          color={isIssued ? '#0F766E' : '#fff'}
-        />
-        <Text style={[styles.issueBtnText, isIssued && { color: '#0F766E' }]}>
-          {issuing
-            ? 'Generating...'
-            : isIssued
-            ? `Certificate Issued (${certId})`
-            : 'Generate & Issue Certificate'}
+        <Ionicons name="document-attach-outline" size={19} color={colors.navy} />
+        <Text style={styles.pdfBtnText}>
+          {exportingPdf ? 'Generating PDF...' : 'Generate & Share Official PDF'}
         </Text>
       </Pressable>
+
+      <View style={styles.twoBtnRow}>
+        <Pressable
+          style={[styles.halfBtn, isIssued ? styles.reissueBtn : { backgroundColor: colors.navy }]}
+          onPress={handleIssue}
+          disabled={issuing}
+        >
+          <Ionicons
+            name={isIssued ? 'checkmark-done-circle' : 'document-text-outline'}
+            size={17}
+            color={isIssued ? '#0F766E' : '#fff'}
+          />
+          <Text style={[styles.halfBtnText, isIssued && { color: '#0F766E' }]}>
+            {issuing ? 'Issuing...' : isIssued ? 'Issued' : 'Issue NOC'}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[styles.halfBtn, { backgroundColor: colors.navyMid }]}
+          onPress={handlePrintPdf}
+        >
+          <Ionicons name="print-outline" size={17} color="#fff" />
+          <Text style={styles.halfBtnText}>Print / Save PDF</Text>
+        </Pressable>
+      </View>
+
+      {lastPdfUri ? (
+        <Text style={styles.pdfSavedHint} numberOfLines={2}>
+          Last PDF generated: {lastPdfUri}
+        </Text>
+      ) : null}
 
       <Pressable style={styles.waBtn} onPress={handleSendWhatsApp}>
         <Ionicons name="logo-whatsapp" size={19} color="#fff" />
@@ -278,9 +367,9 @@ export default function CompletionCertificateScreen({ route, navigation }) {
         </Text>
       </Pressable>
 
-      <Pressable style={styles.shareBtn} onPress={handleShare}>
+      <Pressable style={styles.shareBtn} onPress={handleShareText}>
         <Ionicons name="share-social-outline" size={18} color={colors.navy} />
-        <Text style={styles.shareBtnText}>Share / Export Certificate Text</Text>
+        <Text style={styles.shareBtnText}>Share Summary Text</Text>
       </Pressable>
     </ScrollView>
   );
@@ -393,22 +482,39 @@ const styles = StyleSheet.create({
   },
   calcLabel: { fontSize: 11, color: colors.muted, fontWeight: '600' },
   calcVal: { fontSize: 14, fontWeight: '800', color: colors.navy, marginTop: 2 },
-  issueBtn: {
-    backgroundColor: colors.navy,
+  pdfBtn: {
+    backgroundColor: colors.gold,
     borderRadius: 12,
-    padding: 14,
+    padding: 15,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     marginBottom: 10,
   },
+  pdfBtnText: { color: colors.navy, fontWeight: '800', fontSize: 15 },
+  twoBtnRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  halfBtn: {
+    flex: 1,
+    borderRadius: 12,
+    padding: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  halfBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
   reissueBtn: {
     backgroundColor: '#CCFBF1',
     borderWidth: 1,
     borderColor: '#0F766E',
   },
-  issueBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  pdfSavedHint: {
+    color: colors.muted,
+    fontSize: 11,
+    marginBottom: 10,
+    textAlign: 'center',
+  },
   waBtn: {
     backgroundColor: colors.whatsapp,
     borderRadius: 12,
