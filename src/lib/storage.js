@@ -24,8 +24,14 @@ export async function saveSession(agent, token = null, expiresAt = null) {
 export async function loadSession() {
   const raw = await AsyncStorage.getItem(SESSION_KEY);
   if (!raw) return null;
-  const session = JSON.parse(raw);
-  if (!session.expiresAt || session.expiresAt < Date.now()) {
+  let session;
+  try {
+    session = JSON.parse(raw);
+  } catch {
+    await AsyncStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+  if (!session?.expiresAt || session.expiresAt < Date.now()) {
     await AsyncStorage.removeItem(SESSION_KEY);
     return null;
   }

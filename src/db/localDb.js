@@ -37,13 +37,23 @@ function mapCaseRow(r) {
     brokenPromises: Number(r.broken_promises),
     agentId: r.agent_id,
     hasDispute: Boolean(r.has_dispute),
+    completedAt: r.completed_at || null,
+    certificateId: r.certificate_id || null,
+    certificateIssuedAt: r.certificate_issued_at || null,
     updatedAt: r.updated_at,
   };
 }
 
 async function readWebStore() {
   const raw = await AsyncStorage.getItem(APP_CONFIG.webStoreKey);
-  if (raw) return JSON.parse(raw);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.cases)) return parsed;
+    } catch {
+      // Re-initialize corrupted local web store
+    }
+  }
   const initial = {
     cases: customersSeed.map((c) => ({ ...c, hasDispute: false, updatedAt: new Date().toISOString() })),
     payments: paymentsSeed,
@@ -96,6 +106,9 @@ export async function initLocalDb() {
       broken_promises INTEGER NOT NULL DEFAULT 0,
       agent_id TEXT NOT NULL,
       has_dispute INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT,
+      certificate_id TEXT,
+      certificate_issued_at TEXT,
       updated_at TEXT NOT NULL
     );
 
@@ -155,6 +168,19 @@ export async function initLocalDb() {
       created_at TEXT NOT NULL
     );
   `);
+
+  const tableCols = await db.getAllAsync('PRAGMA table_info(cases)');
+  const existingCols = new Set(tableCols.map((col) => col.name));
+  const extraCaseCols = [
+    ['completed_at', 'completed_at TEXT'],
+    ['certificate_id', 'certificate_id TEXT'],
+    ['certificate_issued_at', 'certificate_issued_at TEXT'],
+  ];
+  for (const [colName, colDef] of extraCaseCols) {
+    if (!existingCols.has(colName)) {
+      await db.execAsync(`ALTER TABLE cases ADD COLUMN ${colDef};`);
+    }
+  }
 
   const seeded = await db.getFirstAsync('SELECT value FROM meta WHERE key = ?', 'seeded_v2');
   if (!seeded) {
@@ -322,8 +348,9 @@ export async function upsertLocalCase(c) {
       id, name, phone, address, pincode, city, state,
       loan_account, loan_type, sanctioned, interest_rate,
       emi, outstanding, next_due, status, dpd, missed_emi,
-      broken_promises, agent_id, has_dispute, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      broken_promises, agent_id, has_dispute, completed_at,
+      certificate_id, certificate_issued_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     c.id,
     c.name,
     c.phone,
@@ -344,12 +371,17 @@ export async function upsertLocalCase(c) {
     Number(c.brokenPromises || 0),
     c.agentId,
     c.hasDispute ? 1 : 0,
+    c.completedAt || null,
+    c.certificateId || null,
+    c.certificateIssuedAt || null,
     now
   );
   return { ...c, updatedAt: now };
 }
 
 export async function insertLocalPayment(payment, newOutstanding, newStatus) {
+  const now = new Date().toISOString();
+  const isNowCompleted = newStatus === 'Completed' || newStatus === 'Closed';
   const db = await getDb();
   if (!db) {
     const store = await readWebStore();
@@ -360,7 +392,8 @@ export async function insertLocalPayment(payment, newOutstanding, newStatus) {
         ...store.cases[idx],
         outstanding: newOutstanding,
         status: newStatus,
-        updatedAt: new Date().toISOString(),
+        completedAt: isNowCompleted ? store.cases[idx].completedAt || now : store.cases[idx].completedAt || null,
+        updatedAt: now,
       };
     }
     await writeWebStore(store);
@@ -380,11 +413,46 @@ export async function insertLocalPayment(payment, newOutstanding, newStatus) {
     payment.ref || ''
   );
   await db.runAsync(
-    `UPDATE cases SET outstanding = ?, status = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE cases SET outstanding = ?, status = ?, completed_at = COALESCE(completed_at, ?), updated_at = ? WHERE id = ?`,
     newOutstanding,
     newStatus,
-    new Date().toISOString(),
+    isNowCompleted ? now : null,
+    now,
     payment.customerId
+  );
+}
+
+export async function markLocalCertificateIssued(caseId, certificateId, issuedAt) {
+  const now = new Date().toISOString();
+  const db = await getDb();
+  if (!db) {
+    const store = await readWebStore();
+    const idx = store.cases.findIndex((c) => c.id === caseId);
+    if (idx >= 0) {
+      store.cases[idx] = {
+        ...store.cases[idx],
+        completedAt: store.cases[idx].completedAt || issuedAt,
+        certificateId,
+        certificateIssuedAt: issuedAt,
+        updatedAt: now,
+      };
+      await writeWebStore(store);
+    }
+    return;
+  }
+
+  await db.runAsync(
+    `UPDATE cases
+     SET completed_at = COALESCE(completed_at, ?),
+         certificate_id = ?,
+         certificate_issued_at = ?,
+         updated_at = ?
+     WHERE id = ?`,
+    issuedAt,
+    certificateId,
+    issuedAt,
+    now,
+    caseId
   );
 }
 

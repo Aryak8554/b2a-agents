@@ -1,4 +1,5 @@
 import { Linking } from 'react-native';
+import { APP_CONFIG } from '../config/appConfig';
 import { rupees } from './format';
 
 export const QUIET_HOURS = { start: 8, end: 19 };
@@ -27,7 +28,7 @@ export function buildPreDueMessage(customer, daysLeft) {
   }
 
   return (
-    `Hello ${customer.name}, this is a polite reminder from B2A Private Limited. ` +
+    `Hello ${customer.name}, this is a polite reminder from ${APP_CONFIG.companyName}. ` +
     `Your ${customer.loanType} loan EMI of ${rupees(customer.emi)} for account ` +
     `${customer.loanAccount} ${timing} (${customer.nextDue}). ` +
     `Outstanding balance: ${rupees(customer.outstanding)}. ` +

@@ -19,6 +19,9 @@ export function AuthProvider({ children }) {
         setApiUrlState(url);
         setUnlocked(false);
       })
+      .catch((err) => {
+        console.warn('Auth startup error:', err?.message || err);
+      })
       .finally(() => setReady(true));
   }, []);
 

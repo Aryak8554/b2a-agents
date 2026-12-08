@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { APP_CONFIG } from '../config/appConfig';
 import { useAuth } from '../context/AuthContext';
 import { colors, shadowCard } from '../theme';
 
@@ -39,8 +40,8 @@ export default function LoginScreen() {
           <View style={styles.logoBadge}>
             <Ionicons name="shield-checkmark" size={30} color={colors.gold} />
           </View>
-          <Text style={styles.logo}>B2A AGENTS</Text>
-          <Text style={styles.company}>B2A Private Limited</Text>
+          <Text style={styles.logo}>{APP_CONFIG.appName}</Text>
+          <Text style={styles.company}>{APP_CONFIG.companyName}</Text>
           <Text style={styles.sub}>Loan Recovery & Priority Field Portal · Phase II</Text>
         </View>
 

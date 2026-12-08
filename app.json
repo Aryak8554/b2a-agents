@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "B2A Agents",
-    "slug": "b2a-agents",
+    "name": "D2A",
+    "slug": "d2a",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -26,7 +26,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow B2A Agents to capture GPS coordinates during field visit check-ins."
+          "locationWhenInUsePermission": "Allow D2A to capture GPS coordinates during field visit check-ins."
         }
       ],
       "expo-font"

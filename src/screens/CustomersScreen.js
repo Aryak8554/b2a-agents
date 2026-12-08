@@ -1,59 +1,163 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Badge from '../components/Badge';
 import { useData } from '../context/DataContext';
+import {
+  filterAndSortCases,
+  getDefaultSortDir,
+  getSortSummaryLabel,
+  SORT_OPTIONS,
+} from '../lib/caseSort';
 import { dueCountdownLabel, rupeesShort } from '../lib/format';
+import { getCertificateDaysDue } from '../lib/certificate';
 import { colors, levelBg, levelColor, shadowCard, statusBg, statusColor } from '../theme';
 
 const FILTERS = ['All', 'Due ≤ 2d', 'High Risk', 'Overdue', 'Pending', 'Active', 'Completed'];
-const SORTS = [
-  { key: 'score', label: 'Priority' },
-  { key: 'dpd', label: 'DPD' },
-  { key: 'due', label: 'Due Date' },
-  { key: 'amount', label: 'Balance' },
-];
 
 export default function CustomersScreen({ navigation }) {
   const { customers } = useData();
+  const listRef = useRef(null);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('All');
   const [sortBy, setSortBy] = useState('score');
+  const [sortDir, setSortDir] = useState('desc');
 
-  const list = useMemo(() => {
-    return customers
-      .filter((c) => {
-        if (filter === 'All') return true;
-        if (filter === 'Due ≤ 2d') return c.dueSoon;
-        if (filter === 'High Risk') return c.level === 'high';
-        if (filter === 'Completed') return c.completed;
-        return c.status === filter;
-      })
-      .filter((c) => {
-        const s = q.trim().toLowerCase();
-        if (!s) return true;
-        return [c.name, c.id, c.phone, c.loanAccount, c.city, c.pincode]
-          .join(' ')
-          .toLowerCase()
-          .includes(s);
-      })
-      .sort((a, b) => {
-        if (sortBy === 'dpd') return b.dpd - a.dpd || b.score - a.score;
-        if (sortBy === 'amount') return b.outstanding - a.outstanding;
-        if (sortBy === 'due') return String(a.nextDue).localeCompare(String(b.nextDue));
-        return b.score - a.score || b.dpd - a.dpd;
-      });
-  }, [customers, q, filter, sortBy]);
+  const list = useMemo(
+    () => filterAndSortCases(customers, { query: q, filter, sortBy, sortDir }),
+    [customers, q, filter, sortBy, sortDir]
+  );
+
+  const scrollToTop = () => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
+
+  const handleSelectFilter = (nextFilter) => {
+    setFilter(nextFilter);
+    scrollToTop();
+  };
+
+  const handleSelectSort = (key) => {
+    if (key === sortBy) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(key);
+      setSortDir(getDefaultSortDir(key));
+    }
+    scrollToTop();
+  };
+
+  const renderCaseCard = ({ item: c }) => {
+    const dpdVal = c.completed ? 0 : Number(c.dpd || 0);
+    const dpdColor =
+      dpdVal >= 30 ? colors.overdue : dpdVal > 0 ? colors.pending : colors.active;
+    const dpdBg =
+      dpdVal >= 30 ? colors.overdueSoft : dpdVal > 0 ? colors.pendingSoft : colors.activeSoft;
+
+    return (
+      <Pressable
+        style={[styles.card, shadowCard]}
+        onPress={() => navigation.navigate('CustomerDetail', { id: c.id })}
+      >
+        <View style={styles.cardHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.name}>{c.name}</Text>
+            <Text style={styles.meta}>
+              {c.loanAccount} · {c.loanType} · {c.city} ({c.pincode})
+            </Text>
+          </View>
+          <Badge label={c.status} color={statusColor(c.status)} bg={statusBg(c.status)} small />
+        </View>
+
+        <View style={styles.metricsRow}>
+          <View style={styles.metric}>
+            <Text style={styles.metricLabel}>Balance</Text>
+            <Text style={styles.metricVal}>{rupeesShort(c.outstanding)}</Text>
+          </View>
+          <View style={styles.metric}>
+            <Text style={styles.metricLabel}>EMI</Text>
+            <Text style={styles.metricVal}>{rupeesShort(c.emi)}</Text>
+          </View>
+          <View style={styles.metric}>
+            <Text style={styles.metricLabel}>Due Date</Text>
+            <Text style={[styles.metricVal, c.dueSoon && { color: colors.whatsapp }]}>
+              {dueCountdownLabel(c.daysUntilDue, c.status)}
+            </Text>
+            {c.nextDue ? <Text style={styles.metricSub}>{c.nextDue}</Text> : null}
+          </View>
+        </View>
+
+        <View style={styles.cardFoot}>
+          <View style={styles.badgesRow}>
+            <Badge
+              small
+              label={`Priority ${c.score} · ${c.level.toUpperCase()}`}
+              color={levelColor(c.level)}
+              bg={levelBg(c.level)}
+            />
+            <Badge small label={`DPD ${dpdVal}d`} color={dpdColor} bg={dpdBg} />
+            {c.completed ? (
+              <Badge
+                small
+                label={
+                  c.certificateIssuedAt
+                    ? 'Certificate Issued'
+                    : `Cert Due (${getCertificateDaysDue(c)}d)`
+                }
+                color={c.certificateIssuedAt ? '#0F766E' : colors.pending}
+                bg={c.certificateIssuedAt ? '#CCFBF1' : colors.pendingSoft}
+              />
+            ) : null}
+            {c.dueSoon ? (
+              <Badge
+                small
+                label="2d WhatsApp Alert"
+                color={colors.whatsapp}
+                bg={colors.whatsappSoft}
+              />
+            ) : null}
+          </View>
+          <View style={styles.cardActionGroup}>
+            {c.completed ? (
+              <Pressable
+                style={styles.certChip}
+                onPress={(e) => {
+                  e?.stopPropagation?.();
+                  navigation.navigate('CompletionCertificate', { id: c.id });
+                }}
+              >
+                <Ionicons name="ribbon-outline" size={14} color={colors.navy} />
+                <Text style={styles.editText}>Certificate</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={styles.editChip}
+              onPress={(e) => {
+                e?.stopPropagation?.();
+                navigation.navigate('CaseForm', { id: c.id });
+              }}
+            >
+              <Ionicons name="create-outline" size={14} color={colors.navy} />
+              <Text style={styles.editText}>Edit</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Pressable>
+    );
+  };
 
   return (
     <View style={styles.wrap}>
       <SafeAreaView edges={['top']} style={{ backgroundColor: colors.navy }}>
         <View style={styles.top}>
           <View style={styles.titleRow}>
-            <View>
+            <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={styles.title}>Loan Cases</Text>
-              <Text style={styles.sub}>{list.length} cases · Priority queue</Text>
+              <Text style={styles.sub}>
+                {list.length} {list.length === 1 ? 'case' : 'cases'} ·{' '}
+                {getSortSummaryLabel(sortBy, sortDir)}
+              </Text>
             </View>
             <Pressable style={styles.addHeaderBtn} onPress={() => navigation.navigate('CaseForm')}>
               <Ionicons name="add" size={18} color={colors.navy} />
@@ -71,7 +175,7 @@ export default function CustomersScreen({ navigation }) {
               style={styles.search}
             />
             {q ? (
-              <Pressable onPress={() => setQ('')}>
+              <Pressable onPress={() => setQ('')} hitSlop={8}>
                 <Ionicons name="close-circle" size={18} color={colors.muted} />
               </Pressable>
             ) : null}
@@ -81,7 +185,7 @@ export default function CustomersScreen({ navigation }) {
             {FILTERS.map((f) => (
               <Pressable
                 key={f}
-                onPress={() => setFilter(f)}
+                onPress={() => handleSelectFilter(f)}
                 style={[styles.chip, filter === f && styles.chipOn]}
               >
                 <Text style={[styles.chipText, filter === f && styles.chipTextOn]}>{f}</Text>
@@ -93,86 +197,48 @@ export default function CustomersScreen({ navigation }) {
 
       <View style={styles.sortBar}>
         <Text style={styles.sortLabel}>Sort by:</Text>
-        {SORTS.map((s) => (
-          <Pressable
-            key={s.key}
-            onPress={() => setSortBy(s.key)}
-            style={[styles.sortPill, sortBy === s.key && styles.sortPillOn]}
-          >
-            <Text style={[styles.sortText, sortBy === s.key && styles.sortTextOn]}>{s.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 88 }}>
-        {list.map((c) => (
-          <Pressable
-            key={c.id}
-            style={[styles.card, shadowCard]}
-            onPress={() => navigation.navigate('CustomerDetail', { id: c.id })}
-          >
-            <View style={styles.cardHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{c.name}</Text>
-                <Text style={styles.meta}>
-                  {c.loanAccount} · {c.loanType} · {c.city} ({c.pincode})
-                </Text>
-              </View>
-              <Badge label={c.status} color={statusColor(c.status)} bg={statusBg(c.status)} small />
-            </View>
-
-            <View style={styles.metricsRow}>
-              <View style={styles.metric}>
-                <Text style={styles.metricLabel}>Outstanding</Text>
-                <Text style={styles.metricVal}>{rupeesShort(c.outstanding)}</Text>
-              </View>
-              <View style={styles.metric}>
-                <Text style={styles.metricLabel}>EMI</Text>
-                <Text style={styles.metricVal}>{rupeesShort(c.emi)}</Text>
-              </View>
-              <View style={styles.metric}>
-                <Text style={styles.metricLabel}>Schedule</Text>
-                <Text style={[styles.metricVal, c.dueSoon && { color: colors.whatsapp }]}>
-                  {dueCountdownLabel(c.daysUntilDue, c.status)}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.cardFoot}>
-              <View style={styles.badgesRow}>
-                <Badge
-                  small
-                  label={`Priority ${c.score} · ${c.level.toUpperCase()}`}
-                  color={levelColor(c.level)}
-                  bg={levelBg(c.level)}
-                />
-                {c.dueSoon ? (
-                  <Badge
-                    small
-                    label="2d WhatsApp Alert"
-                    color={colors.whatsapp}
-                    bg={colors.whatsappSoft}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.sortScroll}
+        >
+          {SORT_OPTIONS.map((s) => {
+            const active = sortBy === s.key;
+            return (
+              <Pressable
+                key={s.key}
+                onPress={() => handleSelectSort(s.key)}
+                style={[styles.sortPill, active && styles.sortPillOn]}
+              >
+                <Text style={[styles.sortText, active && styles.sortTextOn]}>{s.label}</Text>
+                {active ? (
+                  <Ionicons
+                    name={sortDir === 'asc' ? 'arrow-up' : 'arrow-down'}
+                    size={12}
+                    color="#fff"
                   />
                 ) : null}
-              </View>
-              <Pressable
-                style={styles.editChip}
-                onPress={() => navigation.navigate('CaseForm', { id: c.id })}
-              >
-                <Ionicons name="create-outline" size={14} color={colors.navy} />
-                <Text style={styles.editText}>Edit</Text>
               </Pressable>
-            </View>
-          </Pressable>
-        ))}
+            );
+          })}
+        </ScrollView>
+      </View>
 
-        {list.length === 0 ? (
+      <FlatList
+        ref={listRef}
+        data={list}
+        extraData={`${sortBy}-${sortDir}-${filter}`}
+        keyExtractor={(item) => item.id}
+        renderItem={renderCaseCard}
+        contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={
           <View style={styles.emptyBox}>
             <Ionicons name="folder-open-outline" size={34} color={colors.muted} />
             <Text style={styles.empty}>No matching loan cases.</Text>
           </View>
-        ) : null}
-      </ScrollView>
+        }
+      />
 
       <Pressable style={[styles.fab, shadowCard]} onPress={() => navigation.navigate('CaseForm')}>
         <Ionicons name="add" size={28} color="#fff" />
@@ -214,18 +280,27 @@ const styles = StyleSheet.create({
   sortBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
+    paddingLeft: 14,
     paddingVertical: 10,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  sortLabel: { color: colors.muted, fontSize: 12, fontWeight: '600', marginRight: 2 },
-  sortPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.bg },
+  sortLabel: { color: colors.muted, fontSize: 12, fontWeight: '600', marginRight: 8 },
+  sortScroll: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 14 },
+  sortPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: colors.bg,
+  },
   sortPillOn: { backgroundColor: colors.navy },
   sortText: { fontSize: 12, fontWeight: '600', color: colors.muted },
-  sortTextOn: { color: '#fff' },
+  sortTextOn: { color: '#fff', fontWeight: '700' },
+  listContent: { padding: 12, paddingBottom: 88 },
   card: {
     backgroundColor: colors.card,
     borderRadius: 16,
@@ -245,13 +320,25 @@ const styles = StyleSheet.create({
   metric: { flex: 1 },
   metricLabel: { color: colors.muted, fontSize: 11 },
   metricVal: { color: colors.navy, fontWeight: '700', fontSize: 13, marginTop: 2 },
+  metricSub: { color: colors.muted, fontSize: 11, marginTop: 1 },
   cardFoot: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 10,
+    gap: 8,
   },
   badgesRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', flex: 1 },
+  cardActionGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  certChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.goldSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
   editChip: {
     flexDirection: 'row',
     alignItems: 'center',

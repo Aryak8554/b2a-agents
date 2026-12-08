@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Badge from '../components/Badge';
 import { ColumnBarChart, StackedStatusChart } from '../components/Charts';
+import { APP_CONFIG } from '../config/appConfig';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { dueCountdownLabel, greeting, rupeesShort } from '../lib/format';
@@ -84,7 +85,7 @@ export default function DashboardScreen({ navigation }) {
                 {greeting()}, {session?.name?.split(' ')[0]}
               </Text>
               <Text style={styles.bank}>
-                B2A Private Limited ·{' '}
+                {APP_CONFIG.companyName} ·{' '}
                 {session?.role === 'manager' ? 'Branch Manager' : `${session?.branch} Field Book`}
               </Text>
             </View>
@@ -113,7 +114,7 @@ export default function DashboardScreen({ navigation }) {
           <View style={{ flex: 1 }}>
             <Text style={styles.alertTitle}>
               {dueSoonCount > 0
-                ? `${dueSoonCount} loan${dueSoonCount > 1 ? 's' : ''} due within 2 days`
+                ? `${dueSoonCount} EMI${dueSoonCount > 1 ? 's' : ''} due within 2 days`
                 : `${dueAlerts.length} recovery alerts ready`}
             </Text>
             <Text style={styles.alertSub}>
@@ -228,6 +229,22 @@ export default function DashboardScreen({ navigation }) {
           </Pressable>
         ))
       )}
+
+      <Pressable
+        style={[styles.cyberBanner, shadowCard]}
+        onPress={() => navigation.navigate('Settings')}
+      >
+        <View style={styles.cyberIcon}>
+          <Ionicons name="shield-checkmark-outline" size={20} color={colors.navy} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cyberTitle}>Indian Cybersecurity Helplines</Text>
+          <Text style={styles.cyberSub}>
+            National Cyber Crime 1930 · RBI 14448 · CERT-In 1800-11-4949
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.navyMid} />
+      </Pressable>
     </ScrollView>
   );
 }
@@ -367,4 +384,26 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   doneText: { color: '#0F766E', fontWeight: '700', fontSize: 14 },
+  cyberBanner: {
+    marginHorizontal: 14,
+    marginTop: 10,
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    padding: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.gold,
+  },
+  cyberIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: colors.goldSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cyberTitle: { fontWeight: '800', color: colors.navy, fontSize: 13 },
+  cyberSub: { color: colors.muted, fontSize: 11, marginTop: 2 },
 });

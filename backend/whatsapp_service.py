@@ -29,7 +29,7 @@ def build_pre_due_message(case: dict, days_left: int | None) -> str:
         timing = f"is scheduled on {case['next_due']}"
 
     return (
-        f"Hello {case['name']}, this is a polite reminder from B2A Private Limited. "
+        f"Hello {case['name']}, this is a polite reminder from D2A Private Limited. "
         f"Your {case['loan_type']} loan EMI of Rs. {case['emi']:,} for account "
         f"{case['loan_account']} {timing} ({case['next_due']}). "
         f"Outstanding balance: Rs. {case['outstanding']:,}. "

@@ -1,4 +1,4 @@
-"""FastAPI backend for B2A Agents (Phase II: SQLite + Migration + WhatsApp 2-day alerts)."""
+"""FastAPI backend for D2A (Phase II: SQLite + Migration + WhatsApp 2-day alerts)."""
 import json
 import secrets
 import time
@@ -21,7 +21,7 @@ from whatsapp_service import (
 
 MONTH_MS = 30 * 24 * 60 * 60 * 1000
 
-app = FastAPI(title="B2A Agents API (Phase II)", version="2.0.0")
+app = FastAPI(title="D2A API (Phase II)", version="2.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -160,7 +160,7 @@ class WhatsAppSendIn(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "b2a-agents-api"}
+    return {"status": "ok", "service": "d2a-api"}
 
 
 @app.post("/login")

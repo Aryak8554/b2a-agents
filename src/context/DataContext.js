@@ -7,6 +7,7 @@ import {
   insertLocalPromise,
   insertLocalVisit,
   loadAllLocalData,
+  markLocalCertificateIssued,
   removePendingOp,
   replaceCasesFromServer,
   resetDemoDatabase,
@@ -22,6 +23,7 @@ import {
   apiUpdateCase,
   checkHealth,
 } from '../lib/api';
+import { generateCertificateId } from '../lib/certificate';
 import { isCaseCompleted, withScore } from '../lib/score';
 import { buildPreDueMessage, openWhatsAppChat } from '../lib/whatsapp';
 import { useAuth } from './AuthContext';
@@ -52,6 +54,9 @@ export function DataProvider({ children }) {
   useEffect(() => {
     initLocalDb()
       .then(refreshFromLocal)
+      .catch((err) => {
+        console.warn('Local DB startup error:', err?.message || err);
+      })
       .finally(() => setDbReady(true));
   }, [refreshFromLocal]);
 
@@ -129,6 +134,9 @@ export function DataProvider({ children }) {
           ? form.agentId
           : session?.agentId || 'AG-1001',
       hasDispute: false,
+      completedAt: completed ? new Date().toISOString() : null,
+      certificateId: null,
+      certificateIssuedAt: null,
     };
 
     await upsertLocalCase(newCase);
@@ -166,6 +174,9 @@ export function DataProvider({ children }) {
       brokenPromises: completed ? 0 : Number(form.brokenPromises ?? existing.brokenPromises),
       agentId:
         session?.role === 'manager' && form.agentId ? form.agentId : existing.agentId,
+      completedAt: completed ? existing.completedAt || new Date().toISOString() : null,
+      certificateId: completed ? existing.certificateId || null : null,
+      certificateIssuedAt: completed ? existing.certificateIssuedAt || null : null,
     };
 
     await upsertLocalCase(updated);
@@ -258,7 +269,12 @@ export function DataProvider({ children }) {
     return promise;
   };
 
-  const sendWhatsAppAlert = async (customer, customMessage = '', mode = 'deep_link') => {
+  const sendWhatsAppAlert = async (
+    customer,
+    customMessage = '',
+    mode = 'deep_link',
+    templateTypeOverride = null
+  ) => {
     const message = customMessage.trim() || buildPreDueMessage(customer, customer.daysUntilDue);
     let status = mode === 'cloud_api' ? 'Simulated Cloud API' : 'Opened WhatsApp Deep Link';
 
@@ -276,7 +292,8 @@ export function DataProvider({ children }) {
       channel: 'whatsapp',
       recipientPhone: customer.phone,
       message,
-      templateType: customer.dueSoon ? 'pre_due_2d' : 'recovery_nudge',
+      templateType:
+        templateTypeOverride || (customer.dueSoon ? 'pre_due_2d' : 'recovery_nudge'),
       status,
       createdAt: new Date().toISOString(),
     };
@@ -287,6 +304,19 @@ export function DataProvider({ children }) {
     );
     await refreshFromLocal();
     return notif;
+  };
+
+  const issueCompletionCertificate = async (caseId) => {
+    const existing = rawCases.find((c) => c.id === caseId);
+    if (!existing) throw new Error('Case not found.');
+    if (!isCaseCompleted(existing.status)) {
+      throw new Error('Mark the loan case Completed before issuing a certificate.');
+    }
+    const issuedAt = new Date().toISOString();
+    const certificateId = generateCertificateId(existing);
+    await markLocalCertificateIssued(caseId, certificateId, issuedAt);
+    await refreshFromLocal();
+    return { certificateId, issuedAt };
   };
 
   const syncWithBackend = async () => {
@@ -350,6 +380,7 @@ export function DataProvider({ children }) {
         recordVisit,
         recordPromise,
         sendWhatsAppAlert,
+        issueCompletionCertificate,
         syncWithBackend,
         resetDemoData,
       }}

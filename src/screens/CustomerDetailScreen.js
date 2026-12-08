@@ -5,6 +5,12 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import Badge from '../components/Badge';
 import { useData } from '../context/DataContext';
 import { dueCountdownLabel, formatShortTime, maskPhone, rupees } from '../lib/format';
+import {
+  buildCompletionCertificateText,
+  calculateCertificateDueInterest,
+  generateCertificateId,
+  getCertificateDaysDue,
+} from '../lib/certificate';
 import { buildPreDueMessage } from '../lib/whatsapp';
 import { colors, levelBg, levelColor, shadowCard, statusBg, statusColor } from '../theme';
 
@@ -20,6 +26,7 @@ export default function CustomerDetailScreen({ route, navigation }) {
     recordPromise,
     sendWhatsAppAlert,
     toggleCaseCompleted,
+    issueCompletionCertificate,
   } = useData();
   const customer = customers.find((c) => c.id === route.params.id);
 
@@ -130,6 +137,38 @@ export default function CustomerDetailScreen({ route, navigation }) {
     ]);
   };
 
+  const certDaysDue = getCertificateDaysDue(customer);
+  const certInterest = customer.completed
+    ? calculateCertificateDueInterest({
+        principal: customer.sanctioned,
+        annualRate: customer.interestRate,
+        daysDue: certDaysDue,
+      })
+    : null;
+  const certIssued = Boolean(customer.certificateIssuedAt);
+
+  const handleSendCertificateWhatsApp = async () => {
+    try {
+      let certId = generateCertificateId(customer);
+      let issuedAt = customer.certificateIssuedAt;
+      if (!certIssued) {
+        const issued = await issueCompletionCertificate(customer.id);
+        certId = issued.certificateId;
+        issuedAt = issued.issuedAt;
+      }
+      const msg = buildCompletionCertificateText(customer, {
+        daysDue: certIssued ? certDaysDue : 0,
+        annualRate: customer.interestRate,
+        certificateId: certId,
+        issuedAt,
+      });
+      const res = await sendWhatsAppAlert(customer, msg, 'deep_link', 'completion_certificate');
+      Alert.alert('Loan Completion Certificate', res.status);
+    } catch (e) {
+      Alert.alert('Error', e.message);
+    }
+  };
+
   const rows = [
     ['Phone', maskPhone(customer.phone)],
     ['Address', `${customer.address} (${customer.pincode})`],
@@ -213,6 +252,58 @@ export default function CustomerDetailScreen({ route, navigation }) {
           </Text>
         </Pressable>
       </View>
+
+      {customer.completed ? (
+        <View style={[styles.certCard, shadowCard]}>
+          <View style={styles.certTop}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.certTitle}>Loan Completion Certificate (NOC)</Text>
+              <Text style={styles.certSub}>
+                {certIssued
+                  ? `Issued (${customer.certificateId}) · ${customer.certificateIssuedAt.slice(0, 10)}`
+                  : `Certificate Due · ${certDaysDue} day(s) since completion`}
+              </Text>
+            </View>
+            <Badge
+              small
+              label={certIssued ? 'Issued' : 'Cert Due'}
+              color={certIssued ? '#0F766E' : colors.pending}
+              bg={certIssued ? '#CCFBF1' : colors.pendingSoft}
+            />
+          </View>
+
+          {certInterest ? (
+            <View style={styles.certMetrics}>
+              <Text style={styles.certMetricText}>
+                Interest Rate: <Text style={styles.certBold}>{certInterest.annualRate}% p.a.</Text> ({certInterest.dailyRate}%/day)
+              </Text>
+              <Text style={styles.certMetricText}>
+                Certificate-Due Interest ({certDaysDue}d):{' '}
+                <Text style={styles.certBold}>{rupees(certInterest.accruedInterest)}</Text>
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.certActions}>
+            <Pressable
+              style={styles.certBtn}
+              onPress={() => navigation.navigate('CompletionCertificate', { id: customer.id })}
+            >
+              <Ionicons name="ribbon-outline" size={16} color="#fff" />
+              <Text style={styles.certBtnText}>
+                {certIssued ? 'View Certificate' : 'Generate Certificate'}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={styles.certWaBtn}
+              onPress={handleSendCertificateWhatsApp}
+            >
+              <Ionicons name="logo-whatsapp" size={16} color="#fff" />
+              <Text style={styles.certBtnText}>Send WhatsApp</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       <View style={[styles.card, shadowCard]}>
         <Text style={styles.cardTitle}>Loan Summary</Text>
@@ -386,6 +477,48 @@ const styles = StyleSheet.create({
     backgroundColor: colors.chip,
   },
   completeText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  certCard: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.gold,
+  },
+  certTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  certTitle: { fontSize: 15, fontWeight: '800', color: colors.navy },
+  certSub: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  certMetrics: {
+    backgroundColor: colors.bg,
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 10,
+    gap: 3,
+  },
+  certMetricText: { color: colors.text, fontSize: 12 },
+  certBold: { fontWeight: '800', color: colors.navy },
+  certActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  certBtn: {
+    flex: 1,
+    backgroundColor: colors.navy,
+    borderRadius: 10,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  certWaBtn: {
+    flex: 1,
+    backgroundColor: colors.whatsapp,
+    borderRadius: 10,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  certBtnText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   card: { backgroundColor: colors.card, borderRadius: 16, padding: 14, marginBottom: 12 },
   cardTitle: { fontSize: 15, fontWeight: '800', color: colors.navy, marginBottom: 8 },
   row: {

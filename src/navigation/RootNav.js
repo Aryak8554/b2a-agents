@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import AlertsScreen from '../screens/AlertsScreen';
 import CaseFormScreen from '../screens/CaseFormScreen';
+import CompletionCertificateScreen from '../screens/CompletionCertificateScreen';
 import CustomerDetailScreen from '../screens/CustomerDetailScreen';
 import CustomersScreen from '../screens/CustomersScreen';
 import DashboardScreen from '../screens/DashboardScreen';
@@ -90,6 +91,11 @@ function AppStack() {
         })}
       />
       <Stack.Screen name="Payments" component={PaymentsScreen} options={{ title: 'Payments' }} />
+      <Stack.Screen
+        name="CompletionCertificate"
+        component={CompletionCertificateScreen}
+        options={{ title: 'Completion Certificate' }}
+      />
     </Stack.Navigator>
   );
 }

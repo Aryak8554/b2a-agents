@@ -15,11 +15,12 @@ export function maskPhone(phone) {
   return '******' + s.slice(-4);
 }
 
-export function greeting() {
-  const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
+export function greeting(date = new Date()) {
+  const h = date.getHours();
+  if (h >= 5 && h < 12) return 'Good morning';
+  if (h >= 12 && h < 17) return 'Good afternoon';
+  if (h >= 17 && h < 21) return 'Good evening';
+  return 'Good night';
 }
 
 export function dueCountdownLabel(daysLeft, status) {

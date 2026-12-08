@@ -1,4 +1,4 @@
-"""Rule-based risk scoring and 2-day due alert helpers for B2A Agents (Phase II)."""
+"""Rule-based risk scoring and 2-day due alert helpers for D2A (Phase II)."""
 from datetime import date, datetime
 
 

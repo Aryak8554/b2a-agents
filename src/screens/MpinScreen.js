@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { APP_CONFIG } from '../config/appConfig';
 import { useAuth } from '../context/AuthContext';
 import { colors, shadowCard } from '../theme';
 
@@ -40,7 +41,7 @@ export default function MpinScreen() {
         <Text style={styles.sub}>
           {session?.name} · {session?.agentId}
         </Text>
-        <Text style={styles.hint}>MPIN verification is required every time you open B2A Agents.</Text>
+        <Text style={styles.hint}>MPIN verification is required every time you open {APP_CONFIG.appName}.</Text>
       </View>
 
       <View style={styles.dotsRow}>

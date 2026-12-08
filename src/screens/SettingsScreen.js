@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import CyberHelplinesCard from '../components/CyberHelplinesCard';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { checkHealth } from '../lib/api';
@@ -91,6 +92,8 @@ export default function SettingsScreen() {
             <Text style={styles.resetText}>Restore Default Demo Data</Text>
           </Pressable>
         </View>
+
+        <CyberHelplinesCard />
 
         <Pressable style={styles.logoutBtn} onPress={logout}>
           <Ionicons name="log-out-outline" size={18} color="#fff" />

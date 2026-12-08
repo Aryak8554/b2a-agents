@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from db import get_conn, hash_secret, init_db
-from scoring import recommend_channel, risk_score
+from scoring import recommend_channel, risk_scorenpm
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "src" / "data"

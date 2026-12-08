@@ -1,4 +1,4 @@
-"""Relational storage abstraction and password hashing for B2A Agents API."""
+"""Relational storage abstraction and password hashing for D2A API."""
 import hashlib
 import os
 import sqlite3
